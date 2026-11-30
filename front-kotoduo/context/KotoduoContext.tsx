@@ -5,8 +5,10 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
 } from 'react';
+import { usePathname } from 'next/navigation';
 import { api, ApiError, refreshSession, setAccessToken } from '@/lib/api';
 import {
   AlertaInsumo,
@@ -77,6 +79,10 @@ interface KotoduoContextValue {
 const KotoduoContext = createContext<KotoduoContextValue | undefined>(undefined);
 
 export function KotoduoProvider({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const isPublicLanding = pathname?.startsWith('/mi-pagina-web') ?? false;
+  const sessionCheckedRef = useRef(false);
+
   const [hydrated, setHydrated] = useState(false);
   const [cargandoDatos, setCargandoDatos] = useState(false);
   const [usuarioActual, setUsuarioActual] = useState<Usuario | null>(null);
@@ -145,6 +151,14 @@ export function KotoduoProvider({ children }: { children: React.ReactNode }) {
       navigator.serviceWorker.register('/sw.js').catch(() => undefined);
     }
 
+    if (isPublicLanding) {
+      setHydrated(true);
+      return;
+    }
+
+    if (sessionCheckedRef.current) return;
+    sessionCheckedRef.current = true;
+
     let activo = true;
     (async () => {
       const sesion = await refreshSession();
@@ -162,7 +176,7 @@ export function KotoduoProvider({ children }: { children: React.ReactNode }) {
     return () => {
       activo = false;
     };
-  }, [cargarDatosParaUsuario]);
+  }, [isPublicLanding, cargarDatosParaUsuario]);
 
   const recargarDatos = useCallback(async () => {
     if (!usuarioActual) return;
