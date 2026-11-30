@@ -1,0 +1,32 @@
+# --- Node / Next.js (front-kotoduo) ---
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+
+# --- Python / Django (back-kotoduo) ---
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+staticfiles/
+back-kotoduo/media/
+back-kotoduo/db.sqlite3
+*.sqlite3
+
+# --- Entorno / secretos ---
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# --- Sistema / editor ---
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log
