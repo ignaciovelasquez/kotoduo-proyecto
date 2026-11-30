@@ -19,10 +19,11 @@ export default function DashboardView() {
   const {
     usuarioActual,
     ordenes,
-    alertasInsumos,
+    kpis,
     logsAuditoria,
     setVistaActiva,
-    resubirArte,
+    reemplazarArte,
+    descargarAuditoriaCsv,
   } = useKotoduo();
 
   const [tab, setTab] = useState<'ORDENES' | 'AUDITORIA'>('ORDENES');
@@ -30,72 +31,30 @@ export default function DashboardView() {
   const [filtroEstado, setFiltroEstado] = useState<string>('TODOS');
   const [busqueda, setBusqueda] = useState('');
   const [resubirModalOrden, setResubirModalOrden] = useState<OrdenTrabajo | null>(null);
-  const [nuevoNombreArchivo, setNuevoNombreArchivo] = useState('');
+  const [nuevoArchivo, setNuevoArchivo] = useState<File | null>(null);
   const [errorResubir, setErrorResubir] = useState<string | null>(null);
+  const [subiendo, setSubiendo] = useState(false);
 
-  const ordenesActivas = useMemo(
-    () => ordenes.filter((o) => !o.finalizada).length,
-    [ordenes]
-  );
-  const artesPendientes = useMemo(
-    () => ordenes.filter((o) => o.estadoAprobacion === 'PENDIENTE').length,
-    [ordenes]
-  );
-  const alertasCriticas = useMemo(
-    () =>
-      alertasInsumos.filter(
-        (a) => a.estado === 'ACTIVA' && a.nivel === 'CRITICO'
-      ).length,
-    [alertasInsumos]
-  );
-  const tiempoPromedioEtapa = useMemo(() => {
-    const duraciones: number[] = [];
-    for (const o of ordenes) {
-      for (const e of o.etapas) {
-        if (typeof e.duracionMinutos === 'number') {
-          duraciones.push(e.duracionMinutos);
-        }
-      }
-    }
-    if (duraciones.length === 0) return 85;
-    return Math.round(duraciones.reduce((a, b) => a + b, 0) / duraciones.length);
-  }, [ordenes]);
+  const isAdmin = usuarioActual?.rol === 'ADMIN';
+  const artesPendientes =
+    kpis?.artes_pendientes ??
+    ordenes.filter((o) => o.arte?.estado_aprobacion === 'PENDIENTE').length;
 
   const ordenesFiltradas = useMemo(() => {
     return ordenes.filter((o) => {
-      const matchEstado =
-        filtroEstado === 'TODOS' || o.estadoAprobacion === filtroEstado;
+      const estadoArte = o.arte?.estado_aprobacion ?? 'PENDIENTE';
+      const matchEstado = filtroEstado === 'TODOS' || estadoArte === filtroEstado;
       const q = busqueda.trim().toLowerCase();
       const matchSearch =
         !q ||
-        o.codigo.toLowerCase().includes(q) ||
+        o.codigo_ot.toLowerCase().includes(q) ||
         o.cliente.toLowerCase().includes(q) ||
-        o.lineaProducto.toLowerCase().includes(q);
+        o.plantilla.nombre.toLowerCase().includes(q);
       return matchEstado && matchSearch;
     });
   }, [ordenes, filtroEstado, busqueda]);
 
-  const exportarLogsCsv = () => {
-    const headers = ['ID', 'Timestamp', 'Usuario', 'Rol', 'Accion', 'Orden', 'Detalle'];
-    const escapeCsv = (val: string) => `"${String(val).replace(/"/g, '""')}"`;
-    const rows = logsAuditoria.map((l) =>
-      [l.id, l.timestamp, l.usuario, l.rol, l.accion, l.ordenCodigo, l.detalle]
-        .map(escapeCsv)
-        .join(',')
-    );
-    const csvContent = `\uFEFF${headers.join(',')}\n${rows.join('\n')}`;
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `kotoduo_auditoria_${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-  };
-
-  const renderBadgeArte = (estado: EstadoAprobacion) => {
+  const renderBadgeArte = (estado?: EstadoAprobacion) => {
     if (estado === 'APROBADO') {
       return (
         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-[#059669]">
@@ -120,8 +79,8 @@ export default function DashboardView() {
     );
   };
 
-  const renderSemaforo = (semaforo: SemaforoAtraso, finalizada: boolean) => {
-    if (finalizada) {
+  const renderSemaforo = (semaforo: SemaforoAtraso) => {
+    if (semaforo === 'COMPLETADA') {
       return <span className="text-xs font-medium text-[#059669]">● Completada</span>;
     }
     if (semaforo === 'ATRASADO') {
@@ -133,26 +92,29 @@ export default function DashboardView() {
     return <span className="text-xs font-medium text-[#059669]">● A tiempo</span>;
   };
 
-  const handleConfirmResubir = (e: React.FormEvent) => {
+  const handleConfirmResubir = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!resubirModalOrden) return;
     setErrorResubir(null);
 
-    const nombre = nuevoNombreArchivo.trim();
-    const ext = nombre.split('.').pop()?.toLowerCase() ?? '';
-    if (!nombre || !['pdf', 'ai', 'png', 'jpg', 'svg'].includes(ext)) {
-      setErrorResubir('Ingrese un archivo válido (.pdf, .ai, .png, .jpg, .svg).');
+    if (!nuevoArchivo) {
+      setErrorResubir('Selecciona un archivo (.pdf, .ai, .png, .jpg, .svg).');
       return;
     }
 
-    resubirArte(resubirModalOrden.id, {
-      nombre,
-      extension: ext,
-      tamanoKb: 3840,
-      especificaciones: 'Arte corregido 300 DPI · Sangrado 5mm',
-    });
+    const fd = new FormData();
+    fd.append('arte', nuevoArchivo);
+    setSubiendo(true);
+    const res = await reemplazarArte(resubirModalOrden.id, fd);
+    setSubiendo(false);
+
+    if (!res.ok) {
+      setErrorResubir(res.error ?? 'Error al reemplazar arte.');
+      return;
+    }
+
     setResubirModalOrden(null);
-    setNuevoNombreArchivo('');
+    setNuevoArchivo(null);
   };
 
   return (
@@ -162,7 +124,7 @@ export default function DashboardView() {
         <div>
           <h1 className="text-2xl font-bold text-[#0F172A]">Tablero Gerencial</h1>
           <p className="text-sm text-slate-500">
-            Seguimiento de órdenes de trabajo, aprobaciones y auditoría.
+            Órdenes de trabajo, tiempos de ciclo y auditoría en vivo.
           </p>
         </div>
 
@@ -174,7 +136,7 @@ export default function DashboardView() {
           >
             + Nueva Orden
           </button>
-          {usuarioActual?.rol === 'ADMIN' && artesPendientes > 0 && (
+          {isAdmin && artesPendientes > 0 && (
             <button
               type="button"
               onClick={() => setVistaActiva('QUALITY_GATE')}
@@ -186,12 +148,12 @@ export default function DashboardView() {
         </div>
       </div>
 
-      {/* Minimal KPI Cards */}
+      {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white rounded-xl p-4 border border-slate-200">
           <p className="text-xs font-medium text-slate-500">Órdenes activas</p>
           <p className="text-2xl font-bold text-[#0F172A] mt-1 tabular-nums">
-            {ordenesActivas}
+            {kpis?.ordenes_activas ?? ordenes.filter((o) => o.estado_general !== 'FINALIZADA').length}
           </p>
         </div>
         <div className="bg-white rounded-xl p-4 border border-slate-200">
@@ -207,20 +169,20 @@ export default function DashboardView() {
         >
           <p className="text-xs font-medium text-slate-500">Alertas críticas stock</p>
           <p className="text-2xl font-bold text-[#DC2626] mt-1 tabular-nums">
-            {alertasCriticas}
+            {kpis?.alertas_criticas_stock ?? 0}
           </p>
         </button>
         <div className="bg-white rounded-xl p-4 border border-slate-200">
           <p className="text-xs font-medium text-slate-500">Tiempo prom. / etapa</p>
           <p className="text-2xl font-bold text-[#0F172A] mt-1 tabular-nums">
-            {tiempoPromedioEtapa} <span className="text-sm font-normal text-slate-500">min</span>
+            {kpis?.tiempo_promedio_etapa_min ?? 0}{' '}
+            <span className="text-sm font-normal text-slate-500">min</span>
           </p>
         </div>
       </div>
 
       {/* Main Content Card */}
       <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-        {/* Tabs + View Switcher */}
         <div className="px-4 sm:px-6 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-6">
             <button
@@ -234,17 +196,19 @@ export default function DashboardView() {
             >
               Órdenes de Trabajo ({ordenes.length})
             </button>
-            <button
-              type="button"
-              onClick={() => setTab('AUDITORIA')}
-              className={`py-3.5 text-sm font-semibold border-b-2 transition-colors ${
-                tab === 'AUDITORIA'
-                  ? 'border-[#1E3A8A] text-[#0F172A]'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              Auditoría ({logsAuditoria.length})
-            </button>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => setTab('AUDITORIA')}
+                className={`py-3.5 text-sm font-semibold border-b-2 transition-colors ${
+                  tab === 'AUDITORIA'
+                    ? 'border-[#1E3A8A] text-[#0F172A]'
+                    : 'border-transparent text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                Auditoría ({logsAuditoria.length})
+              </button>
+            )}
           </div>
 
           {tab === 'ORDENES' ? (
@@ -277,7 +241,7 @@ export default function DashboardView() {
           ) : (
             <button
               type="button"
-              onClick={exportarLogsCsv}
+              onClick={() => descargarAuditoriaCsv()}
               className="my-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#059669] hover:bg-emerald-700 text-white text-xs font-semibold"
             >
               <Download className="w-3.5 h-3.5" />
@@ -296,7 +260,7 @@ export default function DashboardView() {
                   type="text"
                   value={busqueda}
                   onChange={(e) => setBusqueda(e.target.value)}
-                  placeholder="Buscar código o cliente..."
+                  placeholder="Buscar OT-001 o cliente..."
                   className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-sm focus:border-[#1E3A8A] focus:outline-none"
                 />
               </div>
@@ -328,7 +292,7 @@ export default function DashboardView() {
 
             {modoVista === 'TABLA' ? (
               <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse min-w-[740px]">
+                <table className="w-full text-left border-collapse min-w-[760px]">
                   <thead>
                     <tr className="border-b border-slate-200 text-xs text-slate-500">
                       <th className="py-3 px-3 font-semibold">Código</th>
@@ -342,20 +306,22 @@ export default function DashboardView() {
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-sm">
                     {ordenesFiltradas.map((orden) => {
-                      const etapaActual = orden.finalizada
-                        ? 'DESPACHO'
-                        : orden.etapas[orden.etapaActualIndex]?.area ?? '';
+                      const etapaLabel =
+                        orden.estado_general === 'FINALIZADA'
+                          ? 'FINALIZADA'
+                          : orden.etapa_actual ?? 'PENDIENTE';
+                      const estadoArte = orden.arte?.estado_aprobacion;
 
                       return (
                         <tr key={orden.id} className="hover:bg-slate-50/80">
                           <td className="py-3.5 px-3 font-mono font-bold text-[#1E3A8A]">
-                            {orden.codigo}
+                            {orden.codigo_ot}
                           </td>
                           <td className="py-3.5 px-3 font-medium text-[#0F172A]">
                             {orden.cliente}
                           </td>
                           <td className="py-3.5 px-3 text-slate-600">
-                            <span>{orden.lineaProducto}</span>
+                            <span>{orden.plantilla.nombre}</span>
                             <span className="text-slate-400 mx-1">·</span>
                             <span className="font-semibold text-[#0F172A] tabular-nums">
                               {orden.cantidad} uds
@@ -363,40 +329,37 @@ export default function DashboardView() {
                           </td>
                           <td className="py-3.5 px-3">
                             <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-xs font-mono font-medium">
-                              {etapaActual}
+                              {etapaLabel}
                             </span>
                           </td>
                           <td className="py-3.5 px-3">
-                            {renderBadgeArte(orden.estadoAprobacion)}
-                            {orden.estadoAprobacion === 'RECHAZADO' &&
-                              orden.observacionRechazo && (
-                                <p className="text-xs text-[#DC2626] mt-1 max-w-[210px] truncate">
-                                  {orden.observacionRechazo}
+                            {renderBadgeArte(estadoArte)}
+                            {estadoArte === 'RECHAZADO' &&
+                              orden.arte?.observacion_rechazo && (
+                                <p className="text-xs text-[#DC2626] mt-1 max-w-[220px] truncate">
+                                  {orden.arte.observacion_rechazo}
                                 </p>
                               )}
                           </td>
                           <td className="py-3.5 px-3">
-                            {renderSemaforo(orden.semaforo, orden.finalizada)}
+                            {renderSemaforo(orden.semaforo)}
                           </td>
                           <td className="py-3.5 px-3 text-right">
-                            {orden.estadoAprobacion === 'PENDIENTE' &&
-                              usuarioActual?.rol === 'ADMIN' && (
-                                <button
-                                  type="button"
-                                  onClick={() => setVistaActiva('QUALITY_GATE')}
-                                  className="px-3 py-1 rounded-lg bg-[#C2410C] hover:bg-orange-700 text-white text-xs font-semibold"
-                                >
-                                  Revisar
-                                </button>
-                              )}
-                            {orden.estadoAprobacion === 'RECHAZADO' && (
+                            {estadoArte === 'PENDIENTE' && isAdmin && (
+                              <button
+                                type="button"
+                                onClick={() => setVistaActiva('QUALITY_GATE')}
+                                className="px-3 py-1 rounded-lg bg-[#C2410C] hover:bg-orange-700 text-white text-xs font-semibold"
+                              >
+                                Revisar
+                              </button>
+                            )}
+                            {estadoArte === 'RECHAZADO' && (
                               <button
                                 type="button"
                                 onClick={() => {
                                   setResubirModalOrden(orden);
-                                  setNuevoNombreArchivo(
-                                    `${orden.id.toLowerCase()}_corregido.pdf`
-                                  );
+                                  setNuevoArchivo(null);
                                   setErrorResubir(null);
                                 }}
                                 className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-[#1E3A8A] hover:bg-blue-900 text-white text-xs font-semibold"
@@ -413,12 +376,13 @@ export default function DashboardView() {
                 </table>
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+              /* KANBAN 6 ÁREAS OFICIALES */
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
                 {AREAS_TALLER.map((area) => {
                   const cards = ordenesFiltradas.filter(
                     (o) =>
-                      !o.finalizada &&
-                      o.etapas[o.etapaActualIndex]?.area === area.id
+                      o.estado_general !== 'FINALIZADA' &&
+                      o.etapa_actual === area.id
                   );
                   return (
                     <div
@@ -426,10 +390,10 @@ export default function DashboardView() {
                       className="bg-slate-50 rounded-xl border border-slate-200 p-3 space-y-2.5"
                     >
                       <div className="flex items-center justify-between pb-1.5 border-b border-slate-200">
-                        <h3 className="font-semibold text-sm text-[#0F172A]">
+                        <h3 className="font-semibold text-xs text-[#0F172A] tracking-wide">
                           {area.id}
                         </h3>
-                        <span className="text-xs font-semibold text-slate-500">
+                        <span className="text-xs font-semibold text-slate-500 tabular-nums">
                           {cards.length}
                         </span>
                       </div>
@@ -444,17 +408,19 @@ export default function DashboardView() {
                           >
                             <div className="flex items-center justify-between">
                               <span className="font-mono font-bold text-xs text-[#1E3A8A]">
-                                {o.codigo}
+                                {o.codigo_ot}
                               </span>
-                              {renderSemaforo(o.semaforo, o.finalizada)}
+                              {renderSemaforo(o.semaforo)}
                             </div>
-                            <p className="font-semibold text-sm text-[#0F172A]">
+                            <p className="font-semibold text-xs text-[#0F172A]">
                               {o.cliente}
                             </p>
-                            <p className="text-xs text-slate-500">
-                              {o.lineaProducto} · {o.cantidad} uds
+                            <p className="text-[11px] text-slate-500">
+                              {o.plantilla.nombre} · {o.cantidad} uds
                             </p>
-                            <div className="pt-1">{renderBadgeArte(o.estadoAprobacion)}</div>
+                            <div className="pt-1">
+                              {renderBadgeArte(o.arte?.estado_aprobacion)}
+                            </div>
                           </div>
                         ))
                       )}
@@ -466,17 +432,18 @@ export default function DashboardView() {
           </div>
         )}
 
-        {/* AUDIT TAB */}
-        {tab === 'AUDITORIA' && (
+        {/* AUDIT TAB (ADMIN ONLY) */}
+        {tab === 'AUDITORIA' && isAdmin && (
           <div className="p-4 sm:p-6">
             <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse min-w-[700px]">
+              <table className="w-full text-left border-collapse min-w-[760px]">
                 <thead>
                   <tr className="border-b border-slate-200 text-xs text-slate-500">
-                    <th className="py-2.5 px-3 font-semibold">Fecha y Hora</th>
+                    <th className="py-2.5 px-3 font-semibold">Timestamp (UTC)</th>
                     <th className="py-2.5 px-3 font-semibold">Usuario</th>
                     <th className="py-2.5 px-3 font-semibold">Acción</th>
                     <th className="py-2.5 px-3 font-semibold">Orden</th>
+                    <th className="py-2.5 px-3 font-semibold">IP</th>
                     <th className="py-2.5 px-3 font-semibold">Detalle</th>
                   </tr>
                 </thead>
@@ -484,16 +451,21 @@ export default function DashboardView() {
                   {logsAuditoria.map((log) => (
                     <tr key={log.id} className="hover:bg-slate-50">
                       <td className="py-2.5 px-3 font-mono text-slate-500 whitespace-nowrap">
-                        {log.timestamp}
+                        {log.timestamp_utc.replace('T', ' ').slice(0, 19)}
                       </td>
                       <td className="py-2.5 px-3 font-medium text-[#0F172A] whitespace-nowrap">
-                        {log.usuario} ({log.rol})
+                        {log.usuario_email
+                          ? `${log.usuario_email} (${log.usuario_rol})`
+                          : 'Anónimo'}
                       </td>
                       <td className="py-2.5 px-3 font-mono font-semibold text-[#1E3A8A] whitespace-nowrap">
                         {log.accion}
                       </td>
                       <td className="py-2.5 px-3 font-mono font-semibold whitespace-nowrap">
-                        {log.ordenCodigo}
+                        {log.orden_codigo ?? '—'}
+                      </td>
+                      <td className="py-2.5 px-3 font-mono text-slate-500 whitespace-nowrap">
+                        {log.ip_origen ?? '—'}
                       </td>
                       <td className="py-2.5 px-3 text-slate-600">{log.detalle}</td>
                     </tr>
@@ -515,7 +487,7 @@ export default function DashboardView() {
           <div className="bg-white rounded-2xl max-w-md w-full p-6 border border-slate-200 shadow-xl space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-bold text-[#0F172A]">
-                Re-subir Arte · {resubirModalOrden.codigo}
+                Re-subir Arte · {resubirModalOrden.codigo_ot}
               </h3>
               <button
                 type="button"
@@ -526,22 +498,23 @@ export default function DashboardView() {
               </button>
             </div>
 
-            {resubirModalOrden.observacionRechazo && (
+            {resubirModalOrden.arte?.observacion_rechazo && (
               <p className="p-3 rounded-xl bg-red-50 text-xs text-[#DC2626]">
-                <strong>Motivo rechazo:</strong> {resubirModalOrden.observacionRechazo}
+                <strong>Motivo rechazo:</strong>{' '}
+                {resubirModalOrden.arte.observacion_rechazo}
               </p>
             )}
 
             <form onSubmit={handleConfirmResubir} className="space-y-3">
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Archivo corregido (.pdf, .ai, .png, .jpg, .svg)
+                <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  Nuevo archivo (.pdf, .ai, .png, .jpg, .svg)
                 </label>
                 <input
-                  type="text"
-                  value={nuevoNombreArchivo}
-                  onChange={(e) => setNuevoNombreArchivo(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono focus:border-[#1E3A8A] focus:outline-none"
+                  type="file"
+                  accept=".pdf,.ai,.png,.jpg,.jpeg,.svg"
+                  onChange={(e) => setNuevoArchivo(e.target.files?.[0] ?? null)}
+                  className="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-[#0F172A] file:text-white file:font-semibold hover:file:bg-[#1E3A8A]"
                 />
               </div>
               {errorResubir && (
@@ -557,9 +530,10 @@ export default function DashboardView() {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-[#059669] text-white text-xs font-semibold"
+                  disabled={subiendo}
+                  className="px-4 py-2 rounded-xl bg-[#059669] text-white text-xs font-semibold disabled:bg-slate-300"
                 >
-                  Enviar a Revisión
+                  {subiendo ? 'Subiendo...' : 'Enviar a Revisión'}
                 </button>
               </div>
             </form>

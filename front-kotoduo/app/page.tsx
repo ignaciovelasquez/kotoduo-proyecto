@@ -14,14 +14,13 @@ import SupplyAlertsView from '@/components/SupplyAlertsView';
 export default function HomePage() {
   const { hydrated, usuarioActual, vistaActiva, toasts, dismissToast } = useKotoduo();
 
-  // Prevent SSR/client hydration mismatch while reading localStorage
   if (!hydrated) {
     return (
       <div className="min-h-screen bg-[#0F172A] text-white flex items-center justify-center p-6">
         <div className="text-center space-y-2">
           <div className="w-10 h-10 border-4 border-[#1E3A8A] border-t-[#C2410C] rounded-full animate-spin mx-auto" />
           <p className="font-mono text-xs tracking-wider text-slate-300">
-            CARGANDO KOTODUO PWA...
+            CONECTANDO KOTODUO PWA...
           </p>
         </div>
       </div>
@@ -35,7 +34,7 @@ export default function HomePage() {
       ) : (
         <div className="min-h-screen flex flex-col bg-[#F1F5F9]">
           <Navbar />
-          <main className="flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-6 py-6">
+          <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-6">
             {vistaActiva === 'DASHBOARD' && <DashboardView />}
             {vistaActiva === 'CREAR_ORDEN' && <CreateOrderView />}
             {vistaActiva === 'QUALITY_GATE' && <QualityGateView />}
@@ -45,7 +44,6 @@ export default function HomePage() {
         </div>
       )}
 
-      {/* Global Toast Notifications */}
       {toasts.length > 0 && (
         <div
           aria-live="polite"

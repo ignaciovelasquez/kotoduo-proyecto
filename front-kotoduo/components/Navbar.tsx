@@ -9,13 +9,12 @@ import {
   LogOut,
   Menu,
   PackageOpen,
-  RotateCcw,
+  RefreshCw,
   ShieldCheck,
   Smartphone,
   X,
 } from 'lucide-react';
 import { useKotoduo } from '@/context/KotoduoContext';
-import { USUARIOS_DEMO } from '@/data/mockData';
 import { VistaActiva } from '@/types';
 
 interface NavItem {
@@ -32,9 +31,9 @@ export default function Navbar() {
     setVistaActiva,
     ordenes,
     alertasInsumos,
-    loginRapido,
+    cargandoDatos,
+    recargarDatos,
     logout,
-    resetDemo,
   } = useKotoduo();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -42,7 +41,7 @@ export default function Navbar() {
   if (!usuarioActual) return null;
 
   const pendientesCalidad = ordenes.filter(
-    (o) => o.estadoAprobacion === 'PENDIENTE'
+    (o) => o.arte?.estado_aprobacion === 'PENDIENTE'
   ).length;
   const alertasActivas = alertasInsumos.filter(
     (a) => a.estado === 'ACTIVA'
@@ -81,7 +80,7 @@ export default function Navbar() {
     );
   } else {
     navItems.push(
-      { vista: 'OPERARIO_PWA', label: 'Taller PWA', icon: Smartphone },
+      { vista: 'OPERARIO_PWA', label: 'Mi Estación', icon: Smartphone },
       {
         vista: 'INSUMOS',
         label: 'Insumos',
@@ -100,14 +99,20 @@ export default function Navbar() {
     <header className="sticky top-0 z-40 bg-[#0F172A] text-white border-b border-slate-800">
       <div className="max-w-7xl mx-auto px-4 sm:px-6">
         <div className="flex items-center justify-between h-14 gap-3">
-          {/* Logo */}
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Brand */}
+          <div className="flex items-center gap-2.5 shrink-0">
             <div className="w-8 h-8 rounded-lg bg-[#1E3A8A] flex items-center justify-center">
               <Factory className="w-4 h-4 text-white" />
             </div>
-            <span className="font-bold tracking-wide text-base text-white">
-              KOTODUO
-            </span>
+            <div className="leading-tight">
+              <span className="font-bold tracking-wide text-base text-white">
+                KOTODUO
+              </span>
+              <span className="hidden sm:inline-block ml-2 text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">
+                {usuarioActual.rol}
+                {usuarioActual.area ? ` · ${usuarioActual.area}` : ''}
+              </span>
+            </div>
           </div>
 
           {/* Center Tabs (Desktop) */}
@@ -140,38 +145,27 @@ export default function Navbar() {
 
           {/* Right Controls */}
           <div className="flex items-center gap-2 shrink-0">
-            <select
-              aria-label="Cambiar rol demo"
-              value={usuarioActual.id}
-              onChange={(e) => {
-                const found = USUARIOS_DEMO.find((u) => u.id === e.target.value);
-                if (found) loginRapido(found);
-              }}
-              className="hidden md:block bg-slate-800 text-xs font-medium text-slate-100 rounded-lg px-2.5 py-1.5 border border-slate-700 focus:outline-none cursor-pointer max-w-[175px]"
-            >
-              {USUARIOS_DEMO.map((u) => (
-                <option key={u.id} value={u.id} className="bg-[#0F172A] text-white">
-                  {u.rol}: {u.nombre.split(' ')[0]}
-                  {u.id_area ? ` (${u.id_area})` : ''}
-                </option>
-              ))}
-            </select>
+            <span className="hidden md:inline text-xs text-slate-300 truncate max-w-[160px]">
+              {usuarioActual.nombre}
+            </span>
 
             <button
               type="button"
-              onClick={resetDemo}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#C2410C] hover:bg-orange-700 text-white text-xs font-semibold transition-colors"
+              onClick={() => recargarDatos()}
+              disabled={cargandoDatos}
+              title="Sincronizar datos con servidor"
+              className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors disabled:opacity-50"
+              aria-label="Sincronizar"
             >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Resetear Demo</span>
-              <span className="sm:hidden">Reset</span>
+              <RefreshCw
+                className={`w-4 h-4 ${cargandoDatos ? 'animate-spin' : ''}`}
+              />
             </button>
 
             <button
               type="button"
-              onClick={logout}
-              title="Salir"
-              className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium transition-colors"
+              onClick={() => logout()}
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-red-700 text-slate-200 hover:text-white text-xs font-semibold transition-colors"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>Salir</span>
@@ -180,7 +174,7 @@ export default function Navbar() {
             <button
               type="button"
               onClick={() => setMobileMenuOpen((v) => !v)}
-              className="lg:hidden p-1.5 rounded-lg bg-slate-800 text-slate-200 hover:text-white"
+              className="lg:hidden p-2 rounded-lg bg-slate-800 text-slate-200 hover:text-white"
               aria-label="Menú"
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -191,6 +185,10 @@ export default function Navbar() {
         {/* Mobile Menu */}
         {mobileMenuOpen && (
           <div className="lg:hidden py-3 border-t border-slate-800 space-y-2">
+            <div className="px-2 pb-1 text-xs text-slate-400">
+              {usuarioActual.nombre} · <strong className="text-white">{usuarioActual.rol}</strong>
+              {usuarioActual.area ? ` (${usuarioActual.area})` : ''}
+            </div>
             <div className="flex flex-col gap-1">
               {navItems.map((item) => {
                 const Icon = item.icon;
@@ -200,7 +198,7 @@ export default function Navbar() {
                     key={item.vista}
                     type="button"
                     onClick={() => handleNavClick(item.vista)}
-                    className={`flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium ${
+                    className={`flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium ${
                       active ? 'bg-[#1E3A8A] text-white' : 'text-slate-300 hover:bg-slate-800'
                     }`}
                   >
@@ -218,33 +216,14 @@ export default function Navbar() {
               })}
             </div>
 
-            <div className="pt-2 border-t border-slate-800 flex items-center gap-2">
-              <select
-                aria-label="Cambiar perfil demo"
-                value={usuarioActual.id}
-                onChange={(e) => {
-                  const found = USUARIOS_DEMO.find((u) => u.id === e.target.value);
-                  if (found) {
-                    loginRapido(found);
-                    setMobileMenuOpen(false);
-                  }
-                }}
-                className="flex-1 bg-slate-800 text-xs text-white px-2.5 py-2 rounded-lg border border-slate-700"
-              >
-                {USUARIOS_DEMO.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.rol}: {u.nombre}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                onClick={logout}
-                className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-red-700 text-white text-xs font-medium"
-              >
-                Salir
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => logout()}
+              className="w-full py-2.5 rounded-lg bg-red-700 hover:bg-red-800 text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              Cerrar Sesión
+            </button>
           </div>
         )}
       </div>
