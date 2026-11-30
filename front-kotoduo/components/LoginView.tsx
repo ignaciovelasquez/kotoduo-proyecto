@@ -151,50 +151,6 @@ export default function LoginView() {
             )}
           </button>
         </form>
-
-        {/* Non-secret local seed accounts reference */}
-        <div className="pt-3 border-t border-slate-100 text-[11px] text-slate-500 space-y-1">
-          <p className="font-semibold text-slate-600">
-            Cuentas semilla locales (ver README para clave de entorno):
-          </p>
-          <div className="grid grid-cols-1 gap-0.5 font-mono">
-            <button
-              type="button"
-              onClick={() => setEmail('admin@kotoduo.test')}
-              className="text-left hover:text-[#1E3A8A] truncate"
-            >
-              ADMIN · admin@kotoduo.test
-            </button>
-            <button
-              type="button"
-              onClick={() => setEmail('vendedor@kotoduo.test')}
-              className="text-left hover:text-[#1E3A8A] truncate"
-            >
-              VENDEDOR · vendedor@kotoduo.test
-            </button>
-            <button
-              type="button"
-              onClick={() => setEmail('operario.corte@kotoduo.test')}
-              className="text-left hover:text-[#1E3A8A] truncate"
-            >
-              OPERARIO (CORTE) · operario.corte@kotoduo.test
-            </button>
-            <button
-              type="button"
-              onClick={() => setEmail('operario.sublimacion@kotoduo.test')}
-              className="text-left hover:text-[#1E3A8A] truncate"
-            >
-              OPERARIO (SUBLIMACIÓN) · operario.sublimacion@kotoduo.test
-            </button>
-            <button
-              type="button"
-              onClick={() => setEmail('operario.bordado@kotoduo.test')}
-              className="text-left hover:text-[#1E3A8A] truncate"
-            >
-              OPERARIO (BORDADO) · operario.bordado@kotoduo.test
-            </button>
-          </div>
-        </div>
       </div>
     </div>
   );
