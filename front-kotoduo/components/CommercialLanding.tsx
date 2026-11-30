@@ -19,6 +19,7 @@ import {
   Palette,
   Phone,
   Printer,
+  RotateCcw,
   Scissors,
   Shirt,
   Signpost,
@@ -40,6 +41,7 @@ interface ServicioLinea {
   items: string[];
   icon: React.ComponentType<{ className?: string }>;
   etiqueta: string;
+  imagen: string;
 }
 
 const SERVICIOS: ServicioLinea[] = [
@@ -58,6 +60,7 @@ const SERVICIOS: ServicioLinea[] = [
     ],
     icon: Signpost,
     etiqueta: 'Exterior & Eventos',
+    imagen: '/images/servicio-exterior.jpg',
   },
   {
     id: 'textil',
@@ -73,6 +76,7 @@ const SERVICIOS: ServicioLinea[] = [
     ],
     icon: Shirt,
     etiqueta: 'Confección Propia',
+    imagen: '/images/servicio-textil.jpg',
   },
   {
     id: 'merchandising',
@@ -88,6 +92,7 @@ const SERVICIOS: ServicioLinea[] = [
     ],
     icon: Gift,
     etiqueta: 'Regalos & Kits',
+    imagen: '/images/servicio-merchandising.jpg',
   },
   {
     id: 'imprenta',
@@ -103,6 +108,7 @@ const SERVICIOS: ServicioLinea[] = [
     ],
     icon: Printer,
     etiqueta: 'Gráfica & Imprenta',
+    imagen: '/images/servicio-imprenta.jpg',
   },
 ];
 
@@ -170,6 +176,7 @@ const PASOS = [
 export default function CommercialLanding() {
   const [menuAbierto, setMenuAbierto] = useState(false);
   const [filtroServicio, setFiltroServicio] = useState<string>('todos');
+  const [flippedCards, setFlippedCards] = useState<Record<string, boolean>>({});
 
   // Estado del cotizador interactivo
   const [nombreEmpresa, setNombreEmpresa] = useState('');
@@ -179,6 +186,10 @@ export default function CommercialLanding() {
   const [errorForm, setErrorForm] = useState<string | null>(null);
   const [resumenGenerado, setResumenGenerado] = useState<string | null>(null);
   const [copiado, setCopiado] = useState(false);
+
+  const toggleFlip = (id: string) => {
+    setFlippedCards((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
 
   const serviciosVisibles =
     filtroServicio === 'todos'
@@ -362,19 +373,30 @@ export default function CommercialLanding() {
       </header>
 
       <main className="flex-1">
-        {/* 2. HERO DE ALTO IMPACTO */}
+        {/* 2. HERO DE ALTO IMPACTO CON FOTOGRAFÍA REAL DE TALLER */}
         <section
           id="inicio"
-          className="relative bg-gradient-to-br from-[#0F172A] via-[#172554] to-[#1E3A8A] text-white overflow-hidden"
+          className="relative bg-slate-950 text-white overflow-hidden"
         >
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-16 sm:py-24">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/images/hero-taller.jpg"
+            alt="Equipo técnico de Kotoduo trabajando en taller de producción gráfica y confección textil"
+            className="absolute inset-0 w-full h-full object-cover object-center"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-r from-slate-950/95 via-slate-900/85 to-slate-900/60"
+          />
+
+          <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-16 sm:py-24">
             <div className="max-w-3xl space-y-6">
-              <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 border border-white/20 text-xs sm:text-sm font-semibold text-orange-300">
+              <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full backdrop-blur-md bg-white/10 border border-white/20 text-xs sm:text-sm font-semibold text-orange-300">
                 <Award className="w-4 h-4 text-[#EA580C]" />
                 Más de 20 años potenciando marcas en el sur de Chile
               </span>
 
-              <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight text-white">
+              <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight text-white drop-shadow-sm">
                 Transformamos tus ideas en publicidad visible, textil y gráfica de alto
                 impacto
               </h1>
@@ -396,45 +418,45 @@ export default function CommercialLanding() {
                 </a>
                 <a
                   href="#servicios"
-                  className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/25 text-white font-semibold text-base transition-colors"
+                  className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl backdrop-blur-md bg-white/10 hover:bg-white/20 border border-white/25 text-white font-semibold text-base transition-colors"
                 >
                   Explorar Servicios
                 </a>
               </div>
             </div>
 
-            {/* Barra de métricas de confianza */}
+            {/* Barra de métricas de confianza con efecto vidrio esmerilado */}
             <div className="mt-12 pt-8 border-t border-white/15 grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
-              <div className="bg-white/5 rounded-xl p-4 border border-white/10">
+              <div className="rounded-xl p-4 backdrop-blur-md bg-white/10 border border-white/15">
                 <p className="text-xl sm:text-2xl font-extrabold text-white">
                   +20 años
                 </p>
-                <p className="text-xs sm:text-sm text-slate-300 mt-0.5">
+                <p className="text-xs sm:text-sm text-slate-200 mt-0.5">
                   de experiencia en publicidad y confecciones
                 </p>
               </div>
-              <div className="bg-white/5 rounded-xl p-4 border border-white/10">
+              <div className="rounded-xl p-4 backdrop-blur-md bg-white/10 border border-white/15">
                 <p className="text-xl sm:text-2xl font-extrabold text-white">
                   100% propio
                 </p>
-                <p className="text-xs sm:text-sm text-slate-300 mt-0.5">
+                <p className="text-xs sm:text-sm text-slate-200 mt-0.5">
                   Producción directa en taller equipado
                 </p>
               </div>
-              <div className="bg-white/5 rounded-xl p-4 border border-white/10">
+              <div className="rounded-xl p-4 backdrop-blur-md bg-white/10 border border-white/15">
                 <p className="text-xl sm:text-2xl font-extrabold text-white">
                   Integral
                 </p>
-                <p className="text-xs sm:text-sm text-slate-300 mt-0.5">
+                <p className="text-xs sm:text-sm text-slate-200 mt-0.5">
                   Desde el diseño hasta la instalación final
                 </p>
               </div>
-              <div className="bg-white/5 rounded-xl p-4 border border-white/10">
+              <div className="rounded-xl p-4 backdrop-blur-md bg-white/10 border border-white/15">
                 <p className="text-xl sm:text-2xl font-extrabold text-white flex items-center gap-1.5">
                   <Truck className="w-5 h-5 text-orange-300" />
                   Todo Chile
                 </p>
-                <p className="text-xs sm:text-sm text-slate-300 mt-0.5">
+                <p className="text-xs sm:text-sm text-slate-200 mt-0.5">
                   Temuco, Nueva Imperial y envíos nacionales
                 </p>
               </div>
@@ -442,7 +464,7 @@ export default function CommercialLanding() {
           </div>
         </section>
 
-        {/* 3. 4 LÍNEAS DE SERVICIOS PUBLICITARIOS */}
+        {/* 3. 4 LÍNEAS DE SERVICIOS PUBLICITARIOS (TARJETAS FLIP 3D) */}
         <section id="servicios" className="py-16 sm:py-20 bg-[#F8FAFC]">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-10">
             <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
@@ -454,8 +476,8 @@ export default function CommercialLanding() {
                   Todo lo que tu marca necesita en un solo taller
                 </h2>
                 <p className="text-slate-600 text-sm sm:text-base">
-                  Cuatro líneas productivas conectadas para que tu empresa, colegio o club
-                  mantenga una imagen sólida y coherente.
+                  Haz clic en cualquiera de nuestras 4 líneas productivas para ver el
+                  detalle de productos y solicitar tu presupuesto.
                 </p>
               </div>
 
@@ -492,55 +514,119 @@ export default function CommercialLanding() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {serviciosVisibles.map((srv) => {
                 const Icon = srv.icon;
+                const volteada = Boolean(flippedCards[srv.id]);
+
                 return (
-                  <article
+                  <div
                     key={srv.id}
-                    className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-7 shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between gap-6"
+                    role="button"
+                    tabIndex={0}
+                    aria-pressed={volteada}
+                    aria-label={`${srv.titulo}. Haz clic para ver detalles`}
+                    onClick={() => toggleFlip(srv.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        toggleFlip(srv.id);
+                      }
+                    }}
+                    className="perspective-1000 h-[420px] cursor-pointer group focus:outline-none"
                   >
-                    <div className="space-y-4">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="w-12 h-12 rounded-xl bg-blue-50 text-[#1E3A8A] flex items-center justify-center shrink-0">
-                          <Icon className="w-6 h-6" />
-                        </div>
-                        <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold">
-                          {srv.etiqueta}
-                        </span>
-                      </div>
-
-                      <div>
-                        <h3 className="text-xl font-extrabold text-[#0F172A]">
-                          {srv.titulo}
-                        </h3>
-                        <p className="text-xs font-semibold text-[#C2410C] mt-0.5">
-                          {srv.subtitulo}
-                        </p>
-                        <p className="text-sm text-slate-600 mt-2 leading-relaxed">
-                          {srv.descripcion}
-                        </p>
-                      </div>
-
-                      <ul className="space-y-2 pt-1">
-                        {srv.items.map((item) => (
-                          <li
-                            key={item}
-                            className="flex items-start gap-2 text-sm text-slate-700"
-                          >
-                            <CheckCircle2 className="w-4 h-4 text-[#059669] shrink-0 mt-0.5" />
-                            <span>{item}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => seleccionarServicioYIrACotizar(srv.titulo)}
-                      className="w-full py-3 px-4 rounded-xl bg-slate-100 hover:bg-[#1E3A8A] text-[#0F172A] hover:text-white font-bold text-sm transition-colors flex items-center justify-center gap-2"
+                    <div
+                      className={`relative w-full h-full transition-transform duration-700 preserve-3d ${
+                        volteada ? 'rotate-y-180' : ''
+                      }`}
                     >
-                      Cotizar {srv.etiqueta}
-                      <ArrowRight className="w-4 h-4" />
-                    </button>
-                  </article>
+                      {/* CARA FRONTAL */}
+                      <article className="absolute inset-0 backface-hidden rounded-2xl overflow-hidden shadow-md border border-slate-200 bg-slate-900">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={srv.imagen}
+                          alt={srv.titulo}
+                          className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+                        />
+                        <div
+                          aria-hidden="true"
+                          className="absolute inset-0 bg-gradient-to-t from-slate-950/95 via-slate-900/50 to-transparent"
+                        />
+
+                        <div className="relative z-10 h-full p-6 flex flex-col justify-between text-white">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full backdrop-blur-md bg-slate-950/65 border border-white/20 text-xs font-bold text-white">
+                              <Icon className="w-3.5 h-3.5 text-orange-400" />
+                              {srv.etiqueta}
+                            </span>
+                          </div>
+
+                          <div className="space-y-2">
+                            <h3 className="text-2xl font-extrabold tracking-tight text-white">
+                              {srv.titulo}
+                            </h3>
+                            <p className="text-sm text-slate-200 leading-snug">
+                              {srv.subtitulo}
+                            </p>
+                            <p className="pt-2 inline-flex items-center gap-1.5 text-xs font-bold text-orange-300">
+                              <span>Haz clic para ver detalles ↻</span>
+                            </p>
+                          </div>
+                        </div>
+                      </article>
+
+                      {/* CARA TRASERA */}
+                      <article className="absolute inset-0 backface-hidden rotate-y-180 rounded-2xl bg-white border border-slate-200 shadow-lg p-6 flex flex-col justify-between">
+                        <div className="space-y-3 overflow-y-auto pr-1">
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="px-2.5 py-1 rounded-full bg-blue-50 text-[#1E3A8A] text-[11px] font-bold">
+                              {srv.etiqueta}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleFlip(srv.id);
+                              }}
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-[#0F172A] px-2 py-1 rounded-lg hover:bg-slate-100 transition-colors"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" />
+                              ↺ Volver
+                            </button>
+                          </div>
+
+                          <div>
+                            <h3 className="text-xl font-extrabold text-[#0F172A]">
+                              {srv.titulo}
+                            </h3>
+                            <p className="text-xs sm:text-sm text-slate-600 mt-1 leading-relaxed">
+                              {srv.descripcion}
+                            </p>
+                          </div>
+
+                          <ul className="space-y-1.5 pt-1">
+                            {srv.items.map((item) => (
+                              <li
+                                key={item}
+                                className="flex items-start gap-2 text-xs sm:text-sm text-slate-700"
+                              >
+                                <CheckCircle2 className="w-4 h-4 text-[#059669] shrink-0 mt-0.5" />
+                                <span>{item}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            seleccionarServicioYIrACotizar(srv.titulo);
+                          }}
+                          className="mt-4 w-full py-3 px-4 rounded-xl bg-[#1E3A8A] hover:bg-blue-900 text-white font-bold text-sm transition-colors flex items-center justify-center gap-2 shrink-0"
+                        >
+                          <span>Cotizar {srv.etiqueta} →</span>
+                        </button>
+                      </article>
+                    </div>
+                  </div>
                 );
               })}
             </div>
