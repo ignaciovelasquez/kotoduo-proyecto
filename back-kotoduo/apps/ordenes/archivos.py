@@ -21,7 +21,7 @@ PERMITIDOS: dict[str, set[str]] = {
 }
 
 _SVG_PELIGROSO = re.compile(
-    rb"<\s*script|\bon[a-z]+\s*=|javascript\s*:|<\s*iframe|<\s*embed|<\s*object|<\s*foreignObject",
+    rb"<\s*script|\bon[a-z]+\s*=|javascript\s*:|data\s*:\s*text/html|<\s*iframe|<\s*embed|<\s*object|<\s*foreignObject|<\s*animate|<\s*set\b|<\s*use\b",
     re.IGNORECASE,
 )
 
@@ -54,7 +54,7 @@ def detectar_mime(cabecera: bytes) -> str | None:
 
 def nombre_seguro(nombre: str) -> str:
     base = os.path.basename(nombre or "arte")
-    base = re.sub(r"[^A-Za-z0-9._-]", "_", base)
+    base = re.sub(r"[^A-Za-z0-9._-]", "_", base).lstrip(".")
     return base[:100] or "arte"
 
 

@@ -120,11 +120,12 @@ def crear_orden(*, creador, cliente, cantidad, plantilla, fecha_entrega=None, no
 # Quality Gate
 # --------------------------------------------------------------------------- #
 def aprobar_arte(orden, revisor, ip=None) -> OrdenTrabajo:
-    arte = orden.arte
-    if arte.estado_aprobacion != EstadoArte.PENDIENTE:
-        raise Conflict("El arte no está pendiente de revisión.")
     ahora = timezone.now()
     with transaction.atomic():
+        orden = OrdenTrabajo.objects.select_for_update().get(pk=orden.pk)
+        arte = DisenoArte.objects.select_for_update().get(orden=orden)
+        if arte.estado_aprobacion != EstadoArte.PENDIENTE:
+            raise Conflict("El arte no está pendiente de revisión.")
         arte.estado_aprobacion = EstadoArte.APROBADO
         arte.observacion_rechazo = ""
         arte.revisado_por = revisor
@@ -146,10 +147,11 @@ def rechazar_arte(orden, revisor, observacion: str, ip=None) -> OrdenTrabajo:
     observacion = (observacion or "").strip()
     if len(observacion) < 10:
         raise ValidationError({"observacion_rechazo": "Debe tener al menos 10 caracteres."})
-    arte = orden.arte
-    if arte.estado_aprobacion != EstadoArte.PENDIENTE:
-        raise Conflict("El arte no está pendiente de revisión.")
     with transaction.atomic():
+        orden = OrdenTrabajo.objects.select_for_update().get(pk=orden.pk)
+        arte = DisenoArte.objects.select_for_update().get(orden=orden)
+        if arte.estado_aprobacion != EstadoArte.PENDIENTE:
+            raise Conflict("El arte no está pendiente de revisión.")
         arte.estado_aprobacion = EstadoArte.RECHAZADO
         arte.observacion_rechazo = observacion
         arte.revisado_por = revisor
@@ -162,10 +164,11 @@ def rechazar_arte(orden, revisor, observacion: str, ip=None) -> OrdenTrabajo:
 
 
 def reemplazar_arte(orden, usuario, arte_meta: dict, ip=None) -> OrdenTrabajo:
-    arte = orden.arte
-    if arte.estado_aprobacion == EstadoArte.APROBADO:
-        raise Conflict("El arte ya fue aprobado; no puede reemplazarse.")
     with transaction.atomic():
+        orden = OrdenTrabajo.objects.select_for_update().get(pk=orden.pk)
+        arte = DisenoArte.objects.select_for_update().get(orden=orden)
+        if arte.estado_aprobacion == EstadoArte.APROBADO:
+            raise Conflict("El arte ya fue aprobado; no puede reemplazarse.")
         for campo, valor in arte_meta.items():
             setattr(arte, campo, valor)
         arte.estado_aprobacion = EstadoArte.PENDIENTE
@@ -184,47 +187,67 @@ def reemplazar_arte(orden, usuario, arte_meta: dict, ip=None) -> OrdenTrabajo:
 # --------------------------------------------------------------------------- #
 # Avance de etapa (RBAC + BOLA + Quality Gate)
 # --------------------------------------------------------------------------- #
+class _BloqueoAvance(Exception):
+    def __init__(self, exc, accion: str, orden, detalle: str):
+        self.exc = exc
+        self.accion = accion
+        self.orden = orden
+        self.detalle = detalle
+
+
 def avanzar_etapa(orden, usuario, ip=None) -> OrdenTrabajo:
     rol = nombre_rol(usuario)
     if rol not in (OPERARIO, ADMIN):
         raise PermissionDenied("Tu rol no puede avanzar etapas.")
 
-    actual = etapa_actual(orden)
-    if actual is None:
-        raise Conflict("La orden ya está finalizada.")
-
-    # BOLA: un operario solo opera sobre la etapa activa de SU área.
-    if rol == OPERARIO and usuario.area_id != actual.area_id:
-        registrar(usuario, "ACCESO_DENEGADO_403", orden=orden, ip=ip,
-                  detalle=f"Operario de {usuario.area.nombre if usuario.area_id else 'sin área'} "
-                          f"intentó avanzar etapa de {actual.area.nombre}.")
-        raise PermissionDenied("Esta orden no está activa en tu área.")
-
-    # Quality Gate: sin arte APROBADO no hay producción.
-    arte = getattr(orden, "arte", None)
-    if arte is None or arte.estado_aprobacion != EstadoArte.APROBADO:
-        estado = arte.estado_aprobacion if arte else "SIN_ARTE"
-        registrar(usuario, "AVANCE_BLOQUEADO_409", orden=orden, ip=ip,
-                  detalle=f"Quality Gate: arte en estado {estado}; avance rechazado.")
-        raise Conflict(f"Quality Gate: el arte está {estado}. No se permite avanzar sin arte APROBADO.")
-
     ahora = timezone.now()
-    with transaction.atomic():
-        if actual.inicio_ts is None:
-            actual.inicio_ts = ahora
-        actual.estado_etapa = EstadoEtapa.COMPLETADA
-        actual.fin_ts = ahora
-        actual.completada_por = usuario
-        actual.save()
+    try:
+        with transaction.atomic():
+            orden = OrdenTrabajo.objects.select_for_update().get(pk=orden.pk)
+            actual = etapa_actual(orden)
+            if actual is None:
+                raise Conflict("La orden ya está finalizada.")
 
-        siguiente = next((e for e in etapas_ordenadas(orden) if e.secuencia > actual.secuencia), None)
-        if siguiente:
-            siguiente.estado_etapa = EstadoEtapa.EN_PROCESO
-            siguiente.inicio_ts = ahora
-            siguiente.save(update_fields=["estado_etapa", "inicio_ts"])
-        else:
-            orden.estado_general = EstadoGeneral.FINALIZADA
-            orden.save(update_fields=["estado_general", "updated_at"])
+            # BOLA: un operario solo opera sobre la etapa activa de SU área.
+            if rol == OPERARIO and usuario.area_id != actual.area_id:
+                raise _BloqueoAvance(
+                    PermissionDenied("Esta orden no está activa en tu área."),
+                    "ACCESO_DENEGADO_403",
+                    orden,
+                    f"Operario de {usuario.area.nombre if usuario.area_id else 'sin área'} "
+                    f"intentó avanzar etapa de {actual.area.nombre}.",
+                )
+
+            # Quality Gate: sin arte APROBADO no hay producción.
+            arte = DisenoArte.objects.filter(orden=orden).first()
+            if arte is None or arte.estado_aprobacion != EstadoArte.APROBADO:
+                estado = arte.estado_aprobacion if arte else "SIN_ARTE"
+                raise _BloqueoAvance(
+                    Conflict(f"Quality Gate: el arte está {estado}. No se permite avanzar sin arte APROBADO."),
+                    "AVANCE_BLOQUEADO_409",
+                    orden,
+                    f"Quality Gate: arte en estado {estado}; avance rechazado.",
+                )
+
+            if actual.inicio_ts is None:
+                actual.inicio_ts = ahora
+            actual.estado_etapa = EstadoEtapa.COMPLETADA
+            actual.fin_ts = ahora
+            actual.completada_por = usuario
+            actual.save()
+
+            siguiente = next((e for e in etapas_ordenadas(orden) if e.secuencia > actual.secuencia), None)
+            if siguiente:
+                siguiente.estado_etapa = EstadoEtapa.EN_PROCESO
+                siguiente.inicio_ts = ahora
+                siguiente.save(update_fields=["estado_etapa", "inicio_ts"])
+            else:
+                orden.estado_general = EstadoGeneral.FINALIZADA
+                orden.save(update_fields=["estado_general", "updated_at"])
+    except _BloqueoAvance as bloqueo:
+        # Se registra fuera de transaction.atomic() para que el rollback no borre el log de seguridad.
+        registrar(usuario, bloqueo.accion, orden=bloqueo.orden, ip=ip, detalle=bloqueo.detalle)
+        raise bloqueo.exc
 
     minutos = round((actual.fin_ts - actual.inicio_ts).total_seconds() / 60, 1)
     if siguiente:

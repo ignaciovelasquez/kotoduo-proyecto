@@ -71,7 +71,7 @@ class OrdenViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Ge
                 etapas__estado_etapa=EstadoEtapa.EN_PROCESO,
                 etapas__area=user.area,
                 arte__estado_aprobacion=EstadoArte.APROBADO,
-            )
+            ).distinct()
 
         area = p.get("area")
         cola = p.get("cola") in ("1", "true", "True")
@@ -81,7 +81,7 @@ class OrdenViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Ge
                 filtros["etapas__area__nombre"] = area
             if cola:
                 filtros["arte__estado_aprobacion"] = EstadoArte.APROBADO
-            qs = qs.filter(**filtros)
+            qs = qs.filter(**filtros).distinct()
         return qs
 
     def get_object(self):

@@ -14,7 +14,9 @@ class InsumoSerializer(serializers.ModelSerializer):
         fields = ["id", "nombre", "unidad", "stock_actual", "demanda_cola", "reposicion_sugerida"]
 
     def _calculo(self, obj):
-        return services.calcular_reposicion(obj)
+        if not hasattr(obj, "_calculo_cache"):
+            obj._calculo_cache = services.calcular_reposicion(obj)
+        return obj._calculo_cache
 
     def get_demanda_cola(self, obj) -> float:
         return float(self._calculo(obj)["demanda_cola"])

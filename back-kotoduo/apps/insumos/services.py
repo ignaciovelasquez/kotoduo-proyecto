@@ -64,6 +64,7 @@ def reportar_alerta(*, usuario, insumo: Insumo, area, nivel: str, nota: str = ""
 
 @transaction.atomic
 def marcar_comprada(alerta: AlertaInsumo, usuario, cantidad: Decimal | None = None, ip=None) -> AlertaInsumo:
+    alerta = AlertaInsumo.objects.select_for_update().select_related("insumo").get(pk=alerta.pk)
     if alerta.estado == EstadoAlerta.COMPRADA:
         raise Conflict("La alerta ya fue marcada como comprada.")
     if cantidad is None:
@@ -75,7 +76,7 @@ def marcar_comprada(alerta: AlertaInsumo, usuario, cantidad: Decimal | None = No
     alerta.comprada_en = timezone.now()
     alerta.cantidad_comprada = cantidad
     alerta.save()
-    insumo = alerta.insumo
+    insumo = Insumo.objects.select_for_update().get(pk=alerta.insumo_id)
     insumo.stock_actual = insumo.stock_actual + cantidad
     insumo.save(update_fields=["stock_actual"])
     registrar(usuario, "ALERTA_INSUMO_COMPRADA", ip=ip,

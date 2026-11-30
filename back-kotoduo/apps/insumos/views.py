@@ -15,7 +15,7 @@ from apps.insumos.serializers import (
 
 
 class InsumoViewSet(viewsets.ReadOnlyModelViewSet):
-    queryset = Insumo.objects.all()
+    queryset = Insumo.objects.prefetch_related("consumos__plantilla", "consumos__area")
     serializer_class = InsumoSerializer
     pagination_class = None
 
